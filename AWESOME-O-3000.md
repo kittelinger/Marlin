@@ -37,3 +37,78 @@ und den Drucker einschalten. Nach dem Flashen heißt die Datei `FIRMWARE.CUR`.
 Danach `M502` und `M500` senden, damit das EEPROM die neuen Standardwerte übernimmt.
 
 `FIRMWARE.CUR` im Repo ist eine Sicherung der alten Firmware vom Januar 2026.
+
+## 1,0-mm-Düse: Dubbegläser im Spiralmodus (PETG)
+
+Seit Dezember 2026 ist der Awesome-O auf eine 1,0-mm-Düse und Pfälzer Dubbegläser
+(0,25 l und 0,5 l) im Spiralmodus spezialisiert. Hotend bleibt das Original
+Ender-3 (MK8, 40 W) – das begrenzt den Durchsatz auf grob 10–12 mm³/s.
+
+### Was in der Firmware anders ist
+
+| Änderung | Warum |
+|---|---|
+| `MPCTEMP` statt `PIDTEMP` (Hotend) | MPC rechnet den Wärmeentzug durchs Filament mit ein. Bei 1 mm und ~11 mm³/s sackt die Temperatur mit PID sonst ab. Bett bleibt PID. |
+| `MPC_EDIT_MENU`, `MPC_AUTOTUNE_MENU` | MPC-Werte und Autotune direkt am Display |
+| `FILAMENT_HEAT_CAPACITY_PERMM 3.6e-3` | Wert für 1,75-mm-PETG (zur Laufzeit mit `M306 H` änderbar) |
+| Preheat 3 „PETG“ 245 °C / 75 °C, Lüfter 80 | Standard für die Gläser |
+| Hauptmenü „Dubbeglas“ | Düsenwechsel (heiß), PETG vorheizen, Durchsatztest, Home & Mesh |
+
+### Einrichten nach dem Flashen
+
+1. Firmware flashen, dann `M502` und `M500` (EEPROM auf neue Standards).
+2. **Düse wechseln:** Menü „Dubbeglas → Duesenwechsel (heiss)“. Der Kopf fährt hoch
+   und heizt auf 250 °C. Alte Düse raus, 1,0-mm-Düse rein, **heiß** handfest
+   nachziehen (Gabelschlüssel 7 mm, Heizblock mit 20-mm-Schlüssel gegenhalten).
+   Für Trinkgläser: Edelstahl-Düse statt Messing.
+3. **MPC einmessen:** `M306 T` (oder Display: Konfiguration → Erweitert → Temperatur →
+   MPC-Autotune). Dauert einige Minuten, danach `M500`.
+4. **Z neu einstellen:** Die neue Düse sitzt anders hoch → Tramming/Mesh neu und
+   Erste-Lage-Höhe prüfen (bei 0,5 mm erster Lage verzeiht das viel).
+5. **Durchsatztest:** Filament 120 mm über dem Extrudereinlauf markieren, dann
+   „Durchsatztest 12mm3/s“. Es werden 100 mm mit 5 mm/s bei 245 °C extrudiert.
+   Bleiben ~20 mm bis zur Marke: passt. Deutlich mehr: Extruder rutscht, dann die
+   Druckgeschwindigkeit in Cura senken (15 statt 18 mm/s) oder auf 250 °C gehen.
+
+### Cura-Profil „Dubbeglas 1.0 PETG“
+
+Basis: Awesome-O-Maschine in Cura, Düsendurchmesser auf **1.0** stellen
+(Einstellungen → Drucker → Geräteeinstellungen → Extruder 1), dann diese Werte:
+
+| Einstellung | Wert |
+|---|---|
+| Schichthöhe / Erste Schicht | 0,5 mm / 0,5 mm |
+| Linienbreite (Wand + erste Schicht) | 1,2 mm |
+| Wandlinienanzahl | 1 |
+| Untere Schichten | 6 (= 3 mm Boden) |
+| Obere Schichten / Füllung | 0 / 0 % |
+| Muster obere/untere Schichten | Konzentrisch |
+| Außenkontur spiralisieren | **an** |
+| Spiralisierte Konturen glätten | an |
+| Drucktemperatur / erste Schicht | 245 °C / 245 °C |
+| Druckbetttemperatur | 75 °C |
+| Druckgeschwindigkeit (Wand) | 18 mm/s (≈ 10,8 mm³/s) |
+| Geschwindigkeit erste Schicht | 12 mm/s |
+| Bewegungsgeschwindigkeit | 120 mm/s |
+| Lüfter / erste Schicht | 30 % / 0 % |
+| Minimale Schichtdauer | 8 s |
+| Einzug | 1,0 mm bei 35 mm/s (nur im Boden relevant) |
+| Horizontale Erweiterung erste Schicht | −0,2 mm |
+| Haftung | Skirt, 1 Linie |
+
+Faustformel Durchsatz: Geschwindigkeit × 1,2 mm × 0,5 mm = mm³/s. Über ~11 mm³/s
+wird das MK8-Hotend unzuverlässig.
+
+### Modelle
+
+Die Glasmodelle (STL) kommen aus `dubbeglas.py` (Fabians Ablage, nicht im Repo).
+Wand 1,2 mm und Boden 3 mm sind im Modell eingerechnet: Die Eichrille sitzt dort,
+wo genau 0,25 l bzw. 0,5 l drin sind (0,5 l: 131 mm, 0,25 l: 101 mm über dem Tisch).
+
+### Für Trinkgläser beachten
+
+- PETG mit Lebensmittelfreigabe verwenden, Edelstahl-Düse, nichts anderes durch
+  die Düse jagen.
+- Schichtrillen lassen sich nie ganz sauber halten: von Hand spülen, nur kalte
+  Getränke, nicht in die Spülmaschine (PETG wird ab ~70 °C weich).
+- Vor dem ersten Gebrauch mit Wasser auf Dichtheit testen.
