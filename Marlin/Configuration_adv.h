@@ -4270,38 +4270,32 @@
 // @section custom main menu
 
 // Custom Menu: Main Menu
-//#define CUSTOM_MENU_MAIN
+// Awesome-O: Menue fuer die 1,0-mm-Duese und Dubbeglaeser (PETG, Spiralmodus)
+#define CUSTOM_MENU_MAIN
 #if ENABLED(CUSTOM_MENU_MAIN)
-  //#define CUSTOM_MENU_MAIN_TITLE "Custom Commands"
-  #define CUSTOM_MENU_MAIN_SCRIPT_DONE "M117 User Script Done"
+  #define CUSTOM_MENU_MAIN_TITLE "Dubbeglas"
+  #define CUSTOM_MENU_MAIN_SCRIPT_DONE "M117 Fertig"
   #define CUSTOM_MENU_MAIN_SCRIPT_AUDIBLE_FEEDBACK
-  //#define CUSTOM_MENU_MAIN_SCRIPT_RETURN   // Return to status screen after a script
+  #define CUSTOM_MENU_MAIN_SCRIPT_RETURN     // Return to status screen after a script
   #define CUSTOM_MENU_MAIN_ONLY_IDLE         // Only show custom menu when the machine is idle
 
-  #define MAIN_MENU_ITEM_1_DESC "Home & UBL Info"
-  #define MAIN_MENU_ITEM_1_GCODE "G28\nG29 W"
-  //#define MAIN_MENU_ITEM_1_CONFIRM          // Show a confirmation dialog before this action
-  //#define MAIN_MENU_ITEM_1_IMMEDIATE        // Skip the queue and execute immediately. Rarely needed.
+  // Duese heiss wechseln/nachziehen: Kopf hoch, auf 250 C, Meldung
+  #define MAIN_MENU_ITEM_1_DESC "Duesenwechsel (heiss)"
+  #define MAIN_MENU_ITEM_1_GCODE "G28\nG0 X117 Y20 Z120 F3000\nM109 S250\nM117 Duese heiss wechseln"
+  #define MAIN_MENU_ITEM_1_CONFIRM
 
-  #define MAIN_MENU_ITEM_2_DESC "Preheat for " PREHEAT_1_LABEL
-  #define MAIN_MENU_ITEM_2_GCODE "M140 S" STRINGIFY(PREHEAT_1_TEMP_BED) "\nM104 S" STRINGIFY(PREHEAT_1_TEMP_HOTEND)
-  //#define MAIN_MENU_ITEM_2_CONFIRM
-  //#define MAIN_MENU_ITEM_2_IMMEDIATE
+  #define MAIN_MENU_ITEM_2_DESC "Vorheizen " PREHEAT_3_LABEL
+  #define MAIN_MENU_ITEM_2_GCODE "M140 S" STRINGIFY(PREHEAT_3_TEMP_BED) "\nM104 S" STRINGIFY(PREHEAT_3_TEMP_HOTEND)
 
-  //#define MAIN_MENU_ITEM_3_DESC "Preheat for " PREHEAT_2_LABEL
-  //#define MAIN_MENU_ITEM_3_GCODE "M140 S" STRINGIFY(PREHEAT_2_TEMP_BED) "\nM104 S" STRINGIFY(PREHEAT_2_TEMP_HOTEND)
-  //#define MAIN_MENU_ITEM_3_CONFIRM
-  //#define MAIN_MENU_ITEM_3_IMMEDIATE
+  // Durchsatztest: 100 mm Filament mit 5 mm/s (= 12 mm3/s) bei 245 C, Kopf hoch.
+  // Vorher Filament 120 mm ueber dem Extrudereinlauf markieren. Bleiben danach mehr
+  // als ~22 mm bis zur Marke, rutscht der Extruder = Hotend schafft den Durchsatz nicht.
+  #define MAIN_MENU_ITEM_3_DESC "Durchsatztest 12mm3/s"
+  #define MAIN_MENU_ITEM_3_GCODE "G28\nG0 Z60 F600\nM109 S245\nM83\nG1 E100 F300\nM104 S0\nM117 Rest bis Marke: 20mm?"
+  #define MAIN_MENU_ITEM_3_CONFIRM
 
-  //#define MAIN_MENU_ITEM_4_DESC "Heat Bed/Home/Level"
-  //#define MAIN_MENU_ITEM_4_GCODE "M140 S" STRINGIFY(PREHEAT_2_TEMP_BED) "\nG28\nG29"
-  //#define MAIN_MENU_ITEM_4_CONFIRM
-  //#define MAIN_MENU_ITEM_4_IMMEDIATE
-
-  //#define MAIN_MENU_ITEM_5_DESC "Home & Info"
-  //#define MAIN_MENU_ITEM_5_GCODE "G28\nM503"
-  //#define MAIN_MENU_ITEM_5_CONFIRM
-  //#define MAIN_MENU_ITEM_5_IMMEDIATE
+  #define MAIN_MENU_ITEM_4_DESC "Home & Mesh/Info"
+  #define MAIN_MENU_ITEM_4_GCODE "G28\nM420 S1 V"
 #endif
 
 // @section custom config menu
