@@ -4287,11 +4287,11 @@
   #define MAIN_MENU_ITEM_2_DESC "Vorheizen " PREHEAT_3_LABEL
   #define MAIN_MENU_ITEM_2_GCODE "M140 S" STRINGIFY(PREHEAT_3_TEMP_BED) "\nM104 S" STRINGIFY(PREHEAT_3_TEMP_HOTEND)
 
-  // Durchsatztest: 100 mm Filament mit 5 mm/s (= 12 mm3/s) bei 245 C, Kopf hoch.
+  // Durchsatztest: 100 mm Filament mit 5 mm/s (= 12 mm3/s) bei PETG-Temperatur, Kopf hoch.
   // Vorher Filament 120 mm ueber dem Extrudereinlauf markieren. Bleiben danach mehr
   // als ~22 mm bis zur Marke, rutscht der Extruder = Hotend schafft den Durchsatz nicht.
   #define MAIN_MENU_ITEM_3_DESC "Durchsatztest 12mm3/s"
-  #define MAIN_MENU_ITEM_3_GCODE "G28\nG0 Z60 F600\nM109 S245\nM83\nG1 E100 F300\nM104 S0\nM117 Rest bis Marke: 20mm?"
+  #define MAIN_MENU_ITEM_3_GCODE "G28\nG0 Z60 F600\nM109 S" STRINGIFY(PREHEAT_3_TEMP_HOTEND) "\nM83\nG1 E100 F300\nM104 S0\nM117 Rest bis Marke: 20mm?"
   #define MAIN_MENU_ITEM_3_CONFIRM
 
   #define MAIN_MENU_ITEM_4_DESC "Home & Mesh/Info"

@@ -2583,7 +2583,7 @@
 #define PREHEAT_2_FAN_SPEED   255 // Value from 0 to 255
 
 #define PREHEAT_3_LABEL       "PETG"  // Awesome-O: 1,0-mm-Duese, Dubbeglaeser
-#define PREHEAT_3_TEMP_HOTEND 245
+#define PREHEAT_3_TEMP_HOTEND 235  // 245 war zu heiss (knistert)
 #define PREHEAT_3_TEMP_BED     75
 #define PREHEAT_3_TEMP_CHAMBER 35
 #define PREHEAT_3_FAN_SPEED    80 // Value from 0 to 255

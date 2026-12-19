@@ -51,7 +51,7 @@ Ender-3 (MK8, 40 W) – das begrenzt den Durchsatz auf grob 10–12 mm³/s.
 | `MPCTEMP` statt `PIDTEMP` (Hotend) | MPC rechnet den Wärmeentzug durchs Filament mit ein. Bei 1 mm und ~11 mm³/s sackt die Temperatur mit PID sonst ab. Bett bleibt PID. |
 | `MPC_EDIT_MENU`, `MPC_AUTOTUNE_MENU` | MPC-Werte und Autotune direkt am Display |
 | `FILAMENT_HEAT_CAPACITY_PERMM 3.6e-3` | Wert für 1,75-mm-PETG (zur Laufzeit mit `M306 H` änderbar) |
-| Preheat 3 „PETG“ 245 °C / 75 °C, Lüfter 80 | Standard für die Gläser |
+| Preheat 3 „PETG“ 235 °C / 75 °C, Lüfter 80 | Standard für die Gläser |
 | Hauptmenü „Dubbeglas“ | Düsenwechsel (heiß), PETG vorheizen, Durchsatztest, Home & Mesh |
 
 ### Einrichten nach dem Flashen
@@ -66,9 +66,9 @@ Ender-3 (MK8, 40 W) – das begrenzt den Durchsatz auf grob 10–12 mm³/s.
 4. **Z neu einstellen:** Die neue Düse sitzt anders hoch → Tramming/Mesh neu und
    Erste-Lage-Höhe prüfen (bei 0,5 mm erster Lage verzeiht das viel).
 5. **Durchsatztest:** Filament 120 mm über dem Extrudereinlauf markieren, dann
-   „Durchsatztest 12mm3/s“. Es werden 100 mm mit 5 mm/s bei 245 °C extrudiert.
+   „Durchsatztest 12mm3/s“. Es werden 100 mm mit 5 mm/s bei 235 °C extrudiert.
    Bleiben ~20 mm bis zur Marke: passt. Deutlich mehr: Extruder rutscht, dann die
-   Druckgeschwindigkeit in Cura senken (15 statt 18 mm/s) oder auf 250 °C gehen.
+   Druckgeschwindigkeit in Cura senken (15 statt 18 mm/s); höher als 240 °C nicht gehen.
 
 ### Cura-Profil „Dubbeglas 1.0 PETG“
 
@@ -85,7 +85,9 @@ Basis: Awesome-O-Maschine in Cura, Düsendurchmesser auf **1.0** stellen
 | Muster obere/untere Schichten | Konzentrisch |
 | Außenkontur spiralisieren | **an** |
 | Spiralisierte Konturen glätten | an |
-| Drucktemperatur / erste Schicht | 245 °C / 245 °C |
+| Drucktemperatur / erste Schicht | 235 °C / 235 °C (245 °C war zu heiß) |
+| Fluss obere/untere Schichten | 90 % (bei 100 % zu viel Material im Boden) |
+| Fluss erste Schicht | 95 % |
 | Druckbetttemperatur | 75 °C |
 | Druckgeschwindigkeit (Wand) | 18 mm/s (≈ 10,8 mm³/s) |
 | Geschwindigkeit erste Schicht | 12 mm/s |
@@ -112,3 +114,9 @@ wo genau 0,25 l bzw. 0,5 l drin sind (0,5 l: 131 mm, 0,25 l: 101 mm über dem Ti
 - Schichtrillen lassen sich nie ganz sauber halten: von Hand spülen, nur kalte
   Getränke, nicht in die Spülmaschine (PETG wird ab ~70 °C weich).
 - Vor dem ersten Gebrauch mit Wasser auf Dichtheit testen.
+
+### Erfahrungen
+
+- 235 °C laufen sauber, 245 °C knistert und verbrennt leicht.
+- Bei 100 % Fluss kommt im Boden zu viel Material: Fluss für obere/untere Schichten auf 90 %.
+- Knistern kann auch feuchtes PETG sein: Filament 4–6 h bei 65 °C trocknen.
