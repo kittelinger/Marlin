@@ -176,6 +176,7 @@ uint32_t Planner::max_acceleration_steps_per_s2[DISTINCT_AXES]; // (steps/s^2) D
 #if HAS_EXTRUDERS
   int16_t Planner::flow_percentage[EXTRUDERS] = ARRAY_BY_EXTRUDERS1(100); // Extrusion factor for each extruder
   float Planner::e_factor[EXTRUDERS] = ARRAY_BY_EXTRUDERS1(1.0f); // The flow percentage and volumetric multiplier combine to scale E movement
+  float Planner::e_step_remainder[EXTRUDERS] = ARRAY_BY_EXTRUDERS1(0.0f); // Fraction of a step left over from scaling E, carried to the next block
 #endif
 
 #if HAS_VOLUMETRIC_EXTRUSION
@@ -219,6 +220,7 @@ uint32_t Planner::acceleration_long_cutoff;
 
 xyze_float_t Planner::previous_speed;
 float Planner::previous_nominal_speed;
+float Planner::dropped_mm;
 
 #if ENABLED(DISABLE_OTHER_EXTRUDERS)
   last_move_t Planner::extruder_last_move[E_STEPPERS] = { 0 };
@@ -1294,15 +1296,15 @@ void Planner::check_axes_activity() {
   #if HAS_DISABLE_AXES
     LOGICAL_AXIS_CODE(
       if (TERN0(DISABLE_E, !axis_active.e)) stepper.disable_e_steppers(),
-      if (TERN0(DISABLE_X, !axis_active.x)) stepper.disable_axis(X_AXIS),
-      if (TERN0(DISABLE_Y, !axis_active.y)) stepper.disable_axis(Y_AXIS),
-      if (TERN0(DISABLE_Z, !axis_active.z)) stepper.disable_axis(Z_AXIS),
-      if (TERN0(DISABLE_I, !axis_active.i)) stepper.disable_axis(I_AXIS),
-      if (TERN0(DISABLE_J, !axis_active.j)) stepper.disable_axis(J_AXIS),
-      if (TERN0(DISABLE_K, !axis_active.k)) stepper.disable_axis(K_AXIS),
-      if (TERN0(DISABLE_U, !axis_active.u)) stepper.disable_axis(U_AXIS),
-      if (TERN0(DISABLE_V, !axis_active.v)) stepper.disable_axis(V_AXIS),
-      if (TERN0(DISABLE_W, !axis_active.w)) stepper.disable_axis(W_AXIS)
+      if (TERN0(DISABLE_X, !axis_active.x)) stepper.disable_axis(X_AXIS, true),
+      if (TERN0(DISABLE_Y, !axis_active.y)) stepper.disable_axis(Y_AXIS, true),
+      if (TERN0(DISABLE_Z, !axis_active.z)) stepper.disable_axis(Z_AXIS, true),
+      if (TERN0(DISABLE_I, !axis_active.i)) stepper.disable_axis(I_AXIS, true),
+      if (TERN0(DISABLE_J, !axis_active.j)) stepper.disable_axis(J_AXIS, true),
+      if (TERN0(DISABLE_K, !axis_active.k)) stepper.disable_axis(K_AXIS, true),
+      if (TERN0(DISABLE_U, !axis_active.u)) stepper.disable_axis(U_AXIS, true),
+      if (TERN0(DISABLE_V, !axis_active.v)) stepper.disable_axis(V_AXIS, true),
+      if (TERN0(DISABLE_W, !axis_active.w)) stepper.disable_axis(W_AXIS, true)
     );
   #endif
 
@@ -1310,7 +1312,13 @@ void Planner::check_axes_activity() {
   // Update Fan speeds
   // Only if synchronous M106/M107 is disabled
   //
-  TERN_(HAS_TAIL_FAN_SPEED, if (fans_need_update) Fan::sync_speeds());
+  #if HAS_TAIL_FAN_SPEED
+    // A kickstarting fan needs a sync to drop to its speed when the kickstart time ends
+    #if FAN_KICKSTART_TIME
+      FANS_LOOP(i) if (fans[i].kicking) fans_need_update = true;
+    #endif
+    if (fans_need_update) Fan::sync_speeds<true>();
+  #endif
 
   // Update hotend temperature based on extruder speed
   TERN_(AUTOTEMP, thermalManager.autotemp_task());
@@ -1538,6 +1546,10 @@ void Planner::quick_stop() {
 
   // Make sure to drop any attempt of queuing moves for 1 second
   cleaning_buffer_counter = TEMP_TIMER_FREQUENCY;
+
+  // The dropped blocks may hold the M107 that turns a fan-header laser off,
+  // so the beam would stay on with the head stopped. Turn it off here.
+  TERN_(LASER_SYNCHRONOUS_M106_M107, Fan::laser_off());
 
   // Reenable Stepper ISR
   if (was_enabled) stepper.wake_up();
@@ -1879,7 +1891,18 @@ bool Planner::_populate_block(
   #if HAS_EXTRUDERS
     dm.e = (steps_dist.e > 0);
     const float esteps_float = steps_dist.e * e_factor[extruder];
-    const uint32_t esteps = ABS(esteps_float);
+
+    // The planner position moves by the whole unscaled E distance, so any part of the scaled E that doesn't make a whole step
+    // would be lost for good (with flow < 100% or volumetric extrusion, up to a step per block, which is most of the
+    // filament on short segments). Round to whole steps and carry the remainder into the next block.
+    int32_t esteps_whole = 0;
+    if (steps_dist.e) {
+      const float esteps_wanted = esteps_float + e_step_remainder[extruder];
+      esteps_whole = lroundf(esteps_wanted);
+      if ((esteps_whole < 0) != (steps_dist.e < 0)) esteps_whole = 0;  // Never step against the direction of the move
+      e_step_remainder[extruder] = esteps_wanted - float(esteps_whole);
+    }
+    const uint32_t esteps = ABS(esteps_whole);
   #else
     constexpr uint32_t esteps = 0;
   #endif
@@ -2017,9 +2040,14 @@ bool Planner::_populate_block(
   }
   else {
     // Use a provided move length (e.g., always provided by Kinematic robots)
-    if (/* ANY(DELTA, IS_SCARA, TPARA) || */ hints.millimeters)
-      block->millimeters = hints.millimeters;
+    if (/* ANY(DELTA, IS_SCARA, TPARA) || */ hints.millimeters) {
+      // Add the length of any preceding segments dropped as too short, since
+      // the planner position wasn't advanced, so this block covers them too.
+      block->millimeters = hints.millimeters + dropped_mm;
+      dropped_mm = 0;
+    }
     else {
+      dropped_mm = 0; // Any dropped distance is included below
       // Calculate move length from axis positions
       const xyze_pos_t displacement = LOGICAL_AXIS_ARRAY(
         dist_mm.e,
@@ -2060,7 +2088,11 @@ bool Planner::_populate_block(
   );
 
   // Bail if this is a "zero-length" block
-  if (block->step_event_count < MIN_STEPS_PER_SEGMENT) return false;
+  if (block->step_event_count < MIN_STEPS_PER_SEGMENT) {
+    // Remember the length of a dropped segment. The next block will cover it.
+    dropped_mm += hints.millimeters;
+    return false;
+  }
 
   E_TERN_(block->extruder = extruder);
 
@@ -2986,19 +3018,11 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
     if (!hints.millimeters)
       ph.millimeters = motion.get_move_distance(xyze_pos_t(cart_dist_mm) OPTARG(HAS_ROTATIONAL_AXES, ph.cartesian_move));
 
-    #if DISABLED(FEEDRATE_SCALING)
+    #if DISABLED(POLAR_FEEDRATE_SCALING)
 
       const feedRate_t feedrate = fr_mm_s;
 
-    #elif IS_SCARA
-
-      // For SCARA scale the feedrate from mm/s to degrees/s
-      // i.e., Complete the angular vector in the given time.
-      const float duration_recip = hints.inv_duration ?: fr_mm_s / ph.millimeters;
-      const xyz_pos_t diff = motion.delta - position_float;
-      const feedRate_t feedrate = diff.magnitude() * duration_recip;
-
-    #elif ENABLED(POLAR)
+    #else
 
       /**
        * Motion problem for Polar axis near center / origin:
@@ -3040,7 +3064,7 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
       }
       const feedRate_t feedrate = calculated_feedrate;
 
-    #endif // POLAR && FEEDRATE_SCALING
+    #endif // POLAR_FEEDRATE_SCALING
 
     TERN_(HAS_EXTRUDERS, motion.delta.e = machine.e);
     if (buffer_segment(motion.delta OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), feedrate, extruder, ph)) {
@@ -3056,6 +3080,30 @@ bool Planner::buffer_line(const xyze_pos_t &cart, const feedRate_t fr_mm_s
   #endif
 
 } // buffer_line()
+
+#if HAS_EXTRUDERS
+
+  bool Planner::buffer_e_move(const float de_mm, const feedRate_t fr_mm_s, const uint8_t extruder/*=motion.extruder*/) {
+
+    // Target the planner's end position in machine space (steps to mm), changing only E.
+    // 'position.e' is in steps of the last extruder, which may differ from 'extruder'.
+    abce_pos_t target;
+    LOOP_NUM_AXES(i) target[i] = position[i] * mm_per_step[i];
+    target.e = position.e * mm_per_step[E_AXIS_N(TERN(DISTINCT_E_FACTORS, last_extruder, extruder))] + de_mm;
+
+    #if HAS_DIST_MM_ARG
+      xyze_float_t cart_dist_mm = {};
+      cart_dist_mm.e = de_mm;
+    #endif
+
+    if (!buffer_segment(target OPTARG(HAS_DIST_MM_ARG, cart_dist_mm), fr_mm_s, extruder)) return false;
+
+    // Keep the cartesian E in step with the queued move
+    TERN_(IS_KINEMATIC, position_cart.e += de_mm);
+    return true;
+  }
+
+#endif // HAS_EXTRUDERS
 
 #if ENABLED(DIRECT_STEPPING)
 
@@ -3123,6 +3171,7 @@ void Planner::set_machine_position_mm(const abce_pos_t &abce) {
   if (TERN0(FT_MOTION, ftMotion.cfg.active)) synchronize();
 
   TERN_(DISTINCT_E_FACTORS, last_extruder = motion.extruder);
+  dropped_mm = 0;
   TERN_(HAS_POSITION_FLOAT, position_float = abce);
   position.set(
     LOGICAL_AXIS_LIST(

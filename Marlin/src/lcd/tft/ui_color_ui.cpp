@@ -22,7 +22,8 @@
 
 #include "../../inc/MarlinConfigPre.h"
 
-#if ENABLED(TFT_COLOR_UI)
+// The NOVIN3DP galaxy UI (lcd/tft/galaxy) replaces this file's screens
+#if ENABLED(TFT_COLOR_UI) && DISABLED(NOVIN3DP_GALAXY_UI)
 
 #include "ui_common.h"
 
@@ -38,6 +39,10 @@
 
 #if HAS_CUTTER
   #include "../../feature/spindle_laser.h"
+#endif
+
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+  #include "../../feature/caselight.h"
 #endif
 
 #if DISABLED(LCD_PROGRESS_BAR) && ALL(FILAMENT_LCD_DISPLAY, HAS_MEDIA)
@@ -65,8 +70,8 @@ void MarlinUI::tft_idle() {
   #if ENABLED(TOUCH_SCREEN)
     if (TERN0(HAS_DISPLAY_SLEEP, lcd_sleep_task())) return;
     if (draw_menu_navigation) {
-      add_control(NAVIGATION_PAGE_UP_X, NAVIGATION_PAGE_UP_Y, PAGE_UP, imgPageUp, encoderTopLine > 0);
-      add_control(NAVIGATION_PAGE_DOWN_X, NAVIGATION_PAGE_DOWN_Y, PAGE_DOWN, imgPageDown, encoderTopLine + LCD_HEIGHT < screen_items);
+      add_control(NAVIGATION_PAGE_UP_X, NAVIGATION_PAGE_UP_Y, PAGE_UP, imgPageUp, menuTopIndex > 0);
+      add_control(NAVIGATION_PAGE_DOWN_X, NAVIGATION_PAGE_DOWN_Y, PAGE_DOWN, imgPageDown, menuTopIndex + LCD_HEIGHT < screen_items);
       add_control(NAVIGATION_BACK_X, NAVIGATION_BACK_Y, BACK, imgBack);
       draw_menu_navigation = false;
     }
@@ -116,7 +121,8 @@ void MarlinUI::tft_idle() {
     if ((BOOTSCREEN_TIMEOUT) > sofar) safe_delay((BOOTSCREEN_TIMEOUT) - sofar);
     clear_for_drawing();
   }
-#endif
+
+#endif // SHOW_BOOTSCREEN
 
 void MarlinUI::draw_kill_screen() {
   tft.queue.reset();
@@ -271,6 +277,30 @@ void draw_heater_status(uint16_t x, uint16_t y, const int8_t heater) {
 
 #endif // HAS_CUTTER
 
+#if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+
+  static void toggle_case_light_status() {
+    caselight.on = !caselight.on;
+    caselight.update_enabled(); // Preserves/restores PWM brightness; plain on/off without brightness
+    ui.refresh();
+  }
+
+  void draw_case_light_status(uint16_t x, uint16_t y) {
+    // A non-held BUTTON fires once; Touch::idle() then ignores the touch until release.
+    touch.add_control(BUTTON, x, y, TEMP_FAN_CONTROL_W, TEMP_FAN_CONTROL_H, intptr_t(toggle_case_light_status));
+    tft.canvas(x, y, TEMP_FAN_CONTROL_W, TEMP_FAN_CONTROL_H);
+    tft.set_background(COLOR_BACKGROUND);
+
+    const uint16_t color = caselight.on ? COLOR_CASE_LIGHT : COLOR_INACTIVE;
+    tft.add_image(CASE_LIGHT_ICON_X, CASE_LIGHT_ICON_Y, caselight.on ? imgCaseLightOn : imgCaseLight, color);
+
+    tft_string.set(caselight.on ? GET_TEXT(MSG_LCD_ON) : GET_TEXT(MSG_LCD_OFF));
+    tft_string.trim();
+    tft.add_text(tft_string.center(TEMP_FAN_CONTROL_W), CASE_LIGHT_VALUE_Y, color, tft_string);
+  }
+
+#endif // CASE_LIGHT_STATUS_BUTTON
+
 void MarlinUI::draw_status_screen() {
   const bool blink = get_blink();
   TERN_(TOUCH_SCREEN, touch.clear());
@@ -302,6 +332,9 @@ void MarlinUI::draw_status_screen() {
       #if HAS_CUTTER
         case ITEM_CUTTER: draw_cutter_status(ITEM_X(i), ITEM_Y); break;
       #endif
+      #if ENABLED(CASE_LIGHT_STATUS_BUTTON)
+        case ITEM_CASE_LIGHT: draw_case_light_status(ITEM_X(i), ITEM_Y); break;
+      #endif
     }
   }
 
@@ -318,6 +351,9 @@ void MarlinUI::draw_status_screen() {
     tft.add_text(X_MARK_X, X_MARK_Y, COLOR_AXIS_HOMED, "X");
     const bool nhx = motion.axis_should_home(X_AXIS);
     tft_string.set(blink && nhx ? "?" : ftostr4sign(motion.logical_x(motion.position.x)));
+    #ifdef TFT_XYZ_SINGLE_ROW
+      tft_string.trim();
+    #endif
     tft.add_text(X_VALUE_X, X_VALUE_Y, nhx ? COLOR_AXIS_NOT_HOMED : COLOR_AXIS_HOMED, tft_string);
   #endif
 
@@ -325,6 +361,9 @@ void MarlinUI::draw_status_screen() {
     tft.add_text(Y_MARK_X, Y_MARK_Y, COLOR_AXIS_HOMED, "Y");
     const bool nhy = motion.axis_should_home(Y_AXIS);
     tft_string.set(blink && nhy ? "?" : ftostr4sign(motion.logical_y(motion.position.y)));
+    #ifdef TFT_XYZ_SINGLE_ROW
+      tft_string.trim();
+    #endif
     tft.add_text(Y_VALUE_X, Y_VALUE_Y, nhy ? COLOR_AXIS_NOT_HOMED : COLOR_AXIS_HOMED, tft_string);
   #endif
 
@@ -336,12 +375,17 @@ void MarlinUI::draw_status_screen() {
       tft_string.set('?');
     else {
       const float z = motion.logical_z(motion.position.z);
-      tft_string.set(ftostr52sp((int16_t)z));
-      tft_string.rtrim();
-      offset += tft_string.width();
+      #ifdef TFT_XYZ_SINGLE_ROW
+        tft_string.set(ftostr52sprj(z));
+        tft_string.trim();
+      #else
+        tft_string.set(ftostr52sp((int16_t)z));
+        tft_string.rtrim();
+        offset += tft_string.width();
 
-      tft_string.set(ftostr52sp(z));
-      offset -= tft_string.width();
+        tft_string.set(ftostr52sp(z));
+        offset -= tft_string.width();
+      #endif
     }
     tft.add_text(Z_VALUE_X - offset, Z_VALUE_Y, nhz ? COLOR_AXIS_NOT_HOMED : COLOR_AXIS_HOMED, tft_string);
   #endif
@@ -599,10 +643,12 @@ void TFT::drawSimpleBtn(const char *label, uint16_t x, uint16_t y, uint16_t w, u
   }
 
   // Toggle between slider and keypad. Leaving the keypad cancels any entry.
-  static void switchKeypad() {
+  static void switchKeypad(touch_event_t*) {
     mode_keypad = !mode_keypad;
     keypad_clear();
-    ui.refresh();
+    // The slider and keypad cover different areas. Clear the previous controls first.
+    ui.clear_for_drawing();
+    ui.refresh(LCDVIEW_REDRAW_NOW);
   }
 
   /**
@@ -678,8 +724,10 @@ void MenuEditItemBase::draw_edit_screen(FSTR_P const ftpl, const char * const va
   //ui.defer_status_screen(); // Should already be done by MarlinUI
   TERN_(TOUCH_SCREEN, touch.clear());
 
-  tft.canvas(0, 0, TFT_WIDTH, TFT_HEIGHT);
-  tft.set_background(COLOR_BACKGROUND);
+  #if ENABLED(TOUCH_SCREEN)
+    // The knob ended a keypad entry. Clear the screen once to remove CANC / DONE.
+    if (keypad_entered && !keypad_editing()) { keypad_clear(); ui.refresh(); }
+  #endif
 
   // Only menu item edits get the keypad. Babystep, Move Axis, etc. have no value range to apply it to.
   // Tall displays show it below the slider. Others toggle between slider and keypad.
