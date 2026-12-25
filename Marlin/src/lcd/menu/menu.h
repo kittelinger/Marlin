@@ -27,7 +27,10 @@
 
 #include "limits.h"
 
-extern int8_t encoderLine, encoderTopLine, screen_items;
+extern int8_t menuIndex, menuTopIndex, screen_items;
+
+// Static lines are never selected: the selection moves on in the direction of travel
+void menu_skip_static();
 
 void scroll_screen(const uint8_t limit, const bool is_menu);
 void scroll_screen_end();
@@ -92,6 +95,7 @@ class MenuItem_back : public MenuItemBase {
     }
     // Back Item action goes back one step in history
     FORCE_INLINE static void action(FSTR_P const=nullptr) { ui.go_back(); }
+    static bool item(const bool sel, const uint8_t row, FSTR_P const fstr);
 };
 
 // CONFIRM_ITEM(LABEL,Y,N,FY,FN,...),
@@ -192,6 +196,24 @@ class MenuEditItemBase : public MenuItemBase {
       , const bool le         // Flag to call cb() during editing
     );
     static void edit_screen(strfunc_t, loadfunc_t); // Edit value handler
+
+    // What differs between the types of edit item, kept in Program Memory
+    typedef struct {
+      const char* (*value_str)(const void * const); // The value at a pointer, as a string
+      int32_t (*value_enc)(const void * const);     // The value at a pointer, as an encoder position
+      screenFunc_t edit_screen;                     // The edit screen for the type
+      #if ENABLED(TFT_COLOR_UI)
+        strfunc_t to_string;                        // Value-to-string conversion function
+      #endif
+      #if TFT_COLOR_TOUCH
+        float step;                                 // Encoder units per displayed unit
+      #endif
+    } edit_type_t;
+
+    // Handle a click on an edit item and draw it. Return true if it was clicked.
+    static bool item(const edit_type_t * const ptype, const bool sel, const uint8_t row, FSTR_P const fstr,
+      void * const ptr, const int32_t minv, const int32_t maxv, const screenFunc_t callback, const bool live
+    );
   public:
     // Implementation-specific:
     // Draw the current item at specified row with edit data

@@ -140,6 +140,9 @@ void menu_backlash();
 
     #if ENABLED(NONLINEAR_EXTRUSION)
       EDIT_ITEM(bool, MSG_NLE_ON, &stepper.nle.settings.enabled);
+      EDIT_ITEM_FAST(float54, MSG_NLE_A, &stepper.nle.settings.coeff.A, 0.0f, 1.0f);  // Quadratic coefficient
+      EDIT_ITEM_FAST(float54, MSG_NLE_B, &stepper.nle.settings.coeff.B, 0.0f, 1.0f);  // Linear coefficient
+      EDIT_ITEM_FAST(float32, MSG_NLE_C, &stepper.nle.settings.coeff.C, 0.0f, 1.0f);  // Constant coefficient
     #endif
 
     #if HAS_VOLUMETRIC_EXTRUSION
@@ -802,6 +805,10 @@ void menu_advanced_settings() {
       ui.init_eeprom, nullptr,
       GET_TEXT_F(MSG_INIT_EEPROM), (const char *)nullptr, F("?")
     );
+  #endif
+
+  #if ENABLED(EXPORT_ACTIVE_SETTINGS)
+    ACTION_ITEM(MSG_EXPORT_SETTINGS, ui.export_settings);
   #endif
 
   END_MENU();
